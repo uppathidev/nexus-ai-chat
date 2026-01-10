@@ -320,6 +320,49 @@
             return content;
         }
 
+        // Rate limiting queue
+        let isProcessing = false;
+        let requestQueue = [];
+        const MIN_REQUEST_INTERVAL = 1000; // Minimum 1 second between requests
+        let lastRequestTime = 0;
+
+        // Process request queue with rate limiting
+        async function processQueue() {
+            if (isProcessing || requestQueue.length === 0) return;
+
+            const now = Date.now();
+            const timeSinceLastRequest = now - lastRequestTime;
+
+            if (timeSinceLastRequest < MIN_REQUEST_INTERVAL) {
+                setTimeout(processQueue, MIN_REQUEST_INTERVAL - timeSinceLastRequest);
+                return;
+            }
+
+            isProcessing = true;
+            const { message, resolve, reject } = requestQueue.shift();
+
+            try {
+                lastRequestTime = Date.now();
+                const data = await callGemini(message);
+                resolve(data);
+            } catch (error) {
+                reject(error);
+            } finally {
+                isProcessing = false;
+                if (requestQueue.length > 0) {
+                    setTimeout(processQueue, MIN_REQUEST_INTERVAL);
+                }
+            }
+        }
+
+        // Queue message for API call
+        function queueMessage(message) {
+            return new Promise((resolve, reject) => {
+                requestQueue.push({ message, resolve, reject });
+                processQueue();
+            });
+        }
+
         // Send message to API
         async function sendMessage(message) {
             if (!message.trim()) return;
@@ -330,17 +373,21 @@
             showTypingIndicator();
 
             try {
-                const data = await callGemini(message)
-                // const data = await response.json();
-                const reply = data.candidates[0].content.parts[0].text;
+                const data = await queueMessage(message);
+                
+                // Validate response structure
+                if (!data.candidates || !data.candidates[0] || !data.candidates[0].content || !data.candidates[0].content.parts || !data.candidates[0].content.parts[0]) {
+                    throw new Error('Invalid API response structure');
+                }
 
-                // const reply = data.choices[0].message.content;
+                const reply = data.candidates[0].content.parts[0].text;
 
                 hideTypingIndicator();
                 addMessage(formatResponse(reply), false);
             } catch (error) {
                 hideTypingIndicator();
-                addMessage(`Sorry, I encountered an error: ${error.message}`, false);
+                const errorMsg = error.message || 'Unknown error occurred';
+                addMessage(`Sorry, I encountered an error: ${errorMsg}`, false);
                 console.error('API Error:', error);
             }
         }
@@ -365,6 +412,10 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(body),
             });
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
 
             return await response.json();
         }
