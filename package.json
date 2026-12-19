@@ -1,7 +1,7 @@
 {
   "name": "nexus-ai-chat",
   "version": "1.0.0",
-  "description": "Futuristic AI chat application with Groq API",
+  "description": "Futuristic AI chat application powered by Google Gemini",
   "main": "server.js",
   "type": "module",
   "scripts": {
