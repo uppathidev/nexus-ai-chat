@@ -2,7 +2,9 @@
 <html lang="en" class="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#020617">
+    <meta name="color-scheme" content="dark light">
     <title>NexusChat — Next-Gen AI Assistant</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -50,8 +52,8 @@
             --muted: #475569;
         }
 
-        * { box-sizing: border-box; }
-        html, body { height: 100%; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body { height: 100%; height: 100dvh; }
         body {
             font-family: 'Inter', sans-serif;
             background: var(--bg);
@@ -59,7 +61,10 @@
             overflow: hidden;
             transition: background 0.4s ease, color 0.4s ease;
             -webkit-font-smoothing: antialiased;
+            text-rendering: optimizeLegibility;
+            overscroll-behavior: none;
         }
+        .app-shell { height: 100vh; height: 100dvh; }
 
         /* Animated aurora backdrop */
         .aurora { position: fixed; inset: 0; overflow: hidden; z-index: 0; pointer-events: none; }
@@ -88,9 +93,29 @@
         }
 
         /* Sidebar */
-        .sidebar { width: 280px; transition: transform 0.3s ease, width 0.3s ease; }
-        .sidebar.collapsed { transform: translateX(-100%); width: 0; }
-        @media (max-width: 768px) { .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; } }
+        .sidebar {
+            width: 280px; transition: transform 0.3s ease;
+            flex-shrink: 0;
+            padding-top: max(0.75rem, env(safe-area-inset-top));
+            padding-left: max(0.75rem, env(safe-area-inset-left));
+            padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+        }
+        .sidebar.collapsed { transform: translateX(-100%); margin-left: -280px; }
+        @media (max-width: 768px) {
+            .sidebar {
+                position: fixed; inset: 0 auto 0 0; z-index: 50;
+                width: min(85vw, 320px);
+                box-shadow: 10px 0 40px -10px rgba(0,0,0,0.4);
+            }
+            .sidebar.collapsed { margin-left: 0; }
+        }
+        .sidebar-backdrop {
+            position: fixed; inset: 0; z-index: 40;
+            background: rgba(2,6,23,0.6); backdrop-filter: blur(4px);
+            opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+        }
+        .sidebar-backdrop.show { opacity: 1; pointer-events: auto; }
+        @media (min-width: 769px) { .sidebar-backdrop { display: none; } }
 
         .nav-item {
             display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.75rem;
@@ -109,16 +134,25 @@
             display: flex; align-items: center; justify-content: center;
             font-weight: 600; font-size: 0.875rem;
         }
+        @media (max-width: 640px) {
+            .message-row { gap: 0.55rem; }
+            .avatar { width: 30px; height: 30px; font-size: 0.75rem; }
+        }
         .avatar.ai { background: linear-gradient(135deg, var(--grad-1), var(--grad-2)); color: #fff; box-shadow: 0 0 20px rgba(16,185,129,0.3); }
         .avatar.user { background: linear-gradient(135deg, #6366f1, #ec4899); color: #fff; }
 
         .bubble {
-            max-width: min(72ch, 85%);
+            max-width: min(72ch, 88%);
             padding: 0.9rem 1.1rem;
             border-radius: 1.1rem;
             line-height: 1.6;
             font-size: 0.94rem;
             position: relative;
+            word-wrap: break-word;
+            overflow-wrap: anywhere;
+        }
+        @media (max-width: 640px) {
+            .bubble { max-width: 92%; padding: 0.7rem 0.9rem; font-size: 0.9rem; border-radius: 0.95rem; }
         }
         .message-row.user .bubble {
             background: linear-gradient(135deg, var(--grad-1), #059669);
@@ -154,6 +188,8 @@
 
         .msg-actions { display: flex; gap: 0.3rem; margin-top: 0.4rem; opacity: 0; transition: opacity 0.2s; }
         .message-row:hover .msg-actions { opacity: 1; }
+        /* On touch devices there's no hover — always show actions */
+        @media (hover: none) { .msg-actions { opacity: 0.9; } }
         .msg-actions button {
             background: transparent; border: 1px solid var(--border); color: var(--muted);
             padding: 0.25rem 0.5rem; border-radius: 0.4rem; font-size: 0.72rem;
@@ -207,29 +243,32 @@
         }
         .composer textarea {
             width: 100%; background: transparent; border: none; outline: none;
-            resize: none; font-family: inherit; font-size: 0.95rem; line-height: 1.5;
+            resize: none; font-family: inherit; font-size: 16px; line-height: 1.5;
             color: var(--text); max-height: 200px; min-height: 24px;
         }
         .composer textarea::placeholder { color: var(--muted); }
 
         .send-btn {
-            width: 40px; height: 40px; border-radius: 50%;
+            width: 44px; height: 44px; border-radius: 50%;
             background: linear-gradient(135deg, var(--grad-1), #059669);
             color: #fff; border: none; cursor: pointer;
             display: flex; align-items: center; justify-content: center;
             transition: all 0.25s ease;
             box-shadow: 0 4px 20px -4px rgba(16,185,129,0.6);
+            flex-shrink: 0;
         }
         .send-btn:hover:not(:disabled) { transform: scale(1.06); box-shadow: 0 6px 25px -4px rgba(16,185,129,0.8); }
+        .send-btn:active:not(:disabled) { transform: scale(0.96); }
         .send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
         .icon-btn {
-            width: 36px; height: 36px; border-radius: 0.6rem;
+            width: 40px; height: 40px; min-width: 40px; border-radius: 0.6rem;
             display: flex; align-items: center; justify-content: center;
             color: var(--muted); cursor: pointer; transition: all 0.2s;
             background: transparent; border: none;
         }
         .icon-btn:hover { background: rgba(148,163,184,0.1); color: var(--text); }
+        .icon-btn:active { transform: scale(0.94); }
 
         /* Scrollbar */
         ::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -263,13 +302,42 @@
         }
 
         html.light .message-content pre { background: #0f172a; color: #e2e8f0; }
+
+        /* Safe-area aware header/composer */
+        header.topbar { padding-top: max(0.75rem, env(safe-area-inset-top)); padding-right: max(1rem, env(safe-area-inset-right)); }
+        .composer-wrap { padding-bottom: max(1.25rem, env(safe-area-inset-bottom)); padding-right: max(1rem, env(safe-area-inset-right)); padding-left: max(1rem, env(safe-area-inset-left)); }
+
+        /* Phone layout tweaks */
+        @media (max-width: 640px) {
+            header.topbar { padding-left: 0.75rem; padding-right: 0.75rem; }
+            #chatMessages { padding-left: 0.75rem; padding-right: 0.75rem; padding-top: 1rem; padding-bottom: 0.75rem; }
+            .composer-wrap { padding-left: 0.75rem; padding-right: 0.75rem; padding-top: 0.25rem; }
+            .model-pill { display: none; }
+            #chatTitle { font-size: 0.95rem; max-width: 55vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .suggestion { padding: 0.75rem 0.85rem; }
+            .hero-wrap { gap: 1rem !important; padding-top: 1rem !important; padding-bottom: 1rem !important; }
+            .hero-icon { width: 52px !important; height: 52px !important; font-size: 1.25rem !important; }
+            .composer { padding: 0.5rem 0.5rem 0.5rem 0.9rem; }
+        }
+        /* Short screens (landscape phones) */
+        @media (max-height: 520px) {
+            .hero-wrap > .hero-icon { display: none; }
+            .hero-wrap { gap: 0.75rem !important; }
+        }
+
+        /* Reduced motion respects accessibility */
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+            .aurora { display: none; }
+        }
     </style>
 </head>
 
 <body>
     <div class="aurora"><div class="blob3"></div></div>
 
-    <div class="relative z-10 flex h-screen">
+    <div class="relative z-10 flex app-shell">
+        <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
         <!-- Sidebar -->
         <aside id="sidebar" class="sidebar glass flex flex-col p-3 gap-3">
             <div class="flex items-center justify-between px-1 py-2">
@@ -301,7 +369,7 @@
         <!-- Main -->
         <main class="flex-1 flex flex-col min-w-0">
             <!-- Topbar -->
-            <header class="glass flex items-center justify-between px-4 md:px-6 py-3 border-b" style="border-color: var(--border);">
+            <header class="topbar glass flex items-center justify-between gap-2 px-4 md:px-6 py-3 border-b" style="border-color: var(--border);">
                 <div class="flex items-center gap-3">
                     <button id="toggleSidebar" class="icon-btn"><i class="fas fa-bars"></i></button>
                     <div>
@@ -322,8 +390,8 @@
 
             <!-- Chat area -->
             <div id="chatMessages" class="flex-1 overflow-y-auto px-4 md:px-8 py-6">
-                <div id="hero" class="max-w-3xl mx-auto flex flex-col items-center justify-center h-full text-center gap-6 py-8">
-                    <div class="w-16 h-16 rounded-2xl flex items-center justify-center text-2xl text-white animate-pulse-glow" style="background: linear-gradient(135deg, var(--grad-1), var(--grad-2));">
+                <div id="hero" class="hero-wrap max-w-3xl mx-auto flex flex-col items-center justify-center h-full text-center gap-6 py-8">
+                    <div class="hero-icon w-16 h-16 rounded-2xl flex items-center justify-center text-2xl text-white animate-pulse-glow" style="background: linear-gradient(135deg, var(--grad-1), var(--grad-2));">
                         <i class="fas fa-sparkles"></i>
                     </div>
                     <div>
@@ -372,7 +440,7 @@
             </div>
 
             <!-- Composer -->
-            <div class="px-4 md:px-8 pb-5 pt-2">
+            <div class="composer-wrap px-4 md:px-8 pb-5 pt-2">
                 <form id="messageForm" class="max-w-3xl mx-auto">
                     <div class="composer flex items-end gap-2">
                         <textarea id="messageInput" rows="1" maxlength="4000" placeholder="Ask a short question…  (Shift+Enter for newline)" autofocus></textarea>
@@ -444,6 +512,7 @@
                         return;
                     }
                     loadChat(c.id);
+                    if (isMobile()) closeSidebar();
                 });
                 chatList.appendChild(item);
             });
@@ -595,7 +664,7 @@
             });
         });
 
-        $('#newChatBtn').addEventListener('click', newChat);
+        $('#newChatBtn').addEventListener('click', () => { newChat(); if (isMobile()) closeSidebar(); });
         $('#clearBtn').addEventListener('click', () => {
             if (!confirm('Clear this conversation?')) return;
             if (activeChatId) {
@@ -604,9 +673,35 @@
             }
             newChat();
         });
-        $('#toggleSidebar').addEventListener('click', () => sidebar.classList.toggle('collapsed'));
-        $('#closeSidebar').addEventListener('click', () => sidebar.classList.add('collapsed'));
-        if (window.innerWidth < 768) sidebar.classList.add('collapsed');
+        const sidebarBackdrop = $('#sidebarBackdrop');
+        const isMobile = () => window.matchMedia('(max-width: 768px)').matches;
+        function openSidebar()  { sidebar.classList.remove('collapsed'); if (isMobile()) sidebarBackdrop.classList.add('show'); }
+        function closeSidebar() { sidebar.classList.add('collapsed'); sidebarBackdrop.classList.remove('show'); }
+        function toggleSidebar() { sidebar.classList.contains('collapsed') ? openSidebar() : closeSidebar(); }
+
+        $('#toggleSidebar').addEventListener('click', toggleSidebar);
+        $('#closeSidebar').addEventListener('click', closeSidebar);
+        sidebarBackdrop.addEventListener('click', closeSidebar);
+
+        // Start collapsed on mobile
+        if (isMobile()) sidebar.classList.add('collapsed');
+
+        // Handle viewport changes (resize + orientation)
+        function onViewportChange() {
+            if (!isMobile()) {
+                sidebarBackdrop.classList.remove('show');
+            } else if (!sidebar.classList.contains('collapsed') && !sidebarBackdrop.classList.contains('show')) {
+                // Moved into mobile with sidebar visible — collapse it so main is reachable
+                sidebar.classList.add('collapsed');
+            }
+        }
+        window.addEventListener('resize', onViewportChange);
+        window.addEventListener('orientationchange', onViewportChange);
+
+        // ESC closes the sidebar on mobile
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && isMobile() && !sidebar.classList.contains('collapsed')) closeSidebar();
+        });
 
         // Request queue (preserve rate-limiting from original)
         let isProcessing = false;
